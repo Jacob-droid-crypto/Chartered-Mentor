@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import FinesTab from './components/FinesTab';
 import StudentFinesView from './components/StudentFinesView';
 import SettingsTab from './components/SettingsTab';
@@ -659,10 +659,16 @@ function Dashboard({ user, onLogout }) {
   };
 
   const [activeTab, setActiveTabState] = useState(getTabFromHash);
+  const previousTabRef = useRef(getTabFromHash());
 
   // Wrapper to set state and update URL hash
   const setActiveTab = useCallback((tab) => {
-    setActiveTabState(tab);
+    setActiveTabState((prev) => {
+      if (prev && prev !== tab && prev !== 'feeSetup') {
+        previousTabRef.current = prev;
+      }
+      return tab;
+    });
     window.location.hash = `#/${tab}`;
   }, []);
 
@@ -670,7 +676,12 @@ function Dashboard({ user, onLogout }) {
   useEffect(() => {
     const handleHashChange = () => {
       const tab = getTabFromHash();
-      setActiveTabState(tab);
+      setActiveTabState((prev) => {
+        if (prev && prev !== tab && prev !== 'feeSetup') {
+          previousTabRef.current = prev;
+        }
+        return tab;
+      });
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
@@ -813,8 +824,23 @@ function Dashboard({ user, onLogout }) {
   // Payment UI States
   const [showPayModal, setShowPayModal] = useState(false);
   const [feeSetupStudent, setFeeSetupStudent] = useState(null);
-  const [feeSetupReturnTab, setFeeSetupReturnTab] = useState('payments');
+  const [feeSetupReturnTab, setFeeSetupReturnTab] = useState('students');
   const [showFeeDuePopup, setShowFeeDuePopup] = useState(false);
+
+  const handleExitFeeSetup = useCallback(() => {
+    const targetTab = feeSetupReturnTab || previousTabRef.current || 'students';
+    setFeeSetupStudent(null);
+    setActiveTabState(targetTab);
+    window.history.replaceState(null, '', `#/${targetTab}`);
+  }, [feeSetupReturnTab]);
+
+  useEffect(() => {
+    if (activeTab === 'feeSetup' && !feeSetupStudent) {
+      const targetTab = feeSetupReturnTab || previousTabRef.current || 'students';
+      setActiveTabState(targetTab);
+      window.history.replaceState(null, '', `#/${targetTab}`);
+    }
+  }, [activeTab, feeSetupStudent, feeSetupReturnTab]);
   const [editingPayment, setEditingPayment] = useState(null);
   const [paymentSearchQuery, setPaymentSearchQuery] = useState('');
   const [savedRemarkStudentId, setSavedRemarkStudentId] = useState(null);
@@ -5996,8 +6022,7 @@ function Dashboard({ user, onLogout }) {
                                             feeHistory: stud.feeHistory || []
                                           });
                                           setFeeSetupReturnTab('payments');
-                                          setFeeSetupReturnTab('payments');
-                                      setActiveTab('feeSetup');
+                                          setActiveTab('feeSetup');
                                         }}
                                         style={{ padding: '0.3rem 0.75rem', background: '#10b981', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 'bold' }}
                                       >
@@ -7310,7 +7335,7 @@ function Dashboard({ user, onLogout }) {
           <>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
               <h2>Set Fee Structure for {feeSetupStudent.name}</h2>
-              <button onClick={() => { setActiveTab(feeSetupReturnTab || 'payments'); setFeeSetupStudent(null); }} style={{ padding: '0.5rem 1rem', background: 'transparent', border: '1px solid var(--text-muted)', color: 'var(--text-main)', borderRadius: '8px', cursor: 'pointer' }}>← Back</button>
+              <button type="button" onClick={handleExitFeeSetup} style={{ padding: '0.5rem 1rem', background: 'transparent', border: '1px solid var(--text-muted)', color: 'var(--text-main)', borderRadius: '8px', cursor: 'pointer' }}>← Back</button>
             </div>
             <div className="card" style={{ maxWidth: '700px' }}>
               <form onSubmit={async (e) => {
@@ -7350,8 +7375,7 @@ function Dashboard({ user, onLogout }) {
                   if (!res.ok) throw new Error(await res.text());
                   alert('Fee structure updated successfully!');
                   fetchStudentsData();
-                  setActiveTab(feeSetupReturnTab || 'payments');
-                  setFeeSetupStudent(null);
+                  handleExitFeeSetup();
                 } catch (err) { alert('Error: ' + err.message); }
               }} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
 
@@ -7551,7 +7575,7 @@ function Dashboard({ user, onLogout }) {
                 </div>
 
                 <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
-                  <button type="button" onClick={() => { setActiveTab(feeSetupReturnTab || 'payments'); setFeeSetupStudent(null); }} style={{ flex: 1, padding: '1rem', background: 'transparent', border: '1px solid var(--glass-border)', borderRadius: '8px', cursor: 'pointer', color: 'var(--text-main)', fontWeight: 'bold', fontSize: '1.1rem' }}>Cancel</button>
+                  <button type="button" onClick={handleExitFeeSetup} style={{ flex: 1, padding: '1rem', background: 'transparent', border: '1px solid var(--glass-border)', borderRadius: '8px', cursor: 'pointer', color: 'var(--text-main)', fontWeight: 'bold', fontSize: '1.1rem' }}>Cancel</button>
                   <button type="submit" style={{ flex: 1, padding: '1rem', background: '#10b981', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold', fontSize: '1.1rem' }}>Save Fee Structure & Remarks</button>
                 </div>
               </form>
@@ -8800,6 +8824,7 @@ function Dashboard({ user, onLogout }) {
                                   feeHistory: student.feeHistory || [],
                                   feesPaid: student.feesPaid || 0
                                 });
+                                setFeeSetupReturnTab(activeTab === 'feeSetup' ? (previousTabRef.current || 'students') : activeTab);
                                 setActiveTab('feeSetup');
                                 setOpenMenuId(null);
                               }} className="dropdown-item">
