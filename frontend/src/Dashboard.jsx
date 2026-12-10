@@ -4016,84 +4016,87 @@ function Dashboard({ user, onLogout }) {
                           flexDirection: 'row',
                           alignItems: 'center',
                           justifyContent: 'space-between',
-                          gap: '1.5rem',
-                          padding: '1.75rem',
+                          gap: '0.85rem',
+                          padding: '1.35rem',
+                          overflow: 'hidden',
                           background: isCurrentlyCheckedIn || recognition.goalMetToday
                             ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.06), rgba(255, 255, 255, 0.94))'
                             : 'white',
                           border: (isCurrentlyCheckedIn || recognition.goalMetToday) ? '1.5px solid #10b981' : '1px solid var(--glass-border)',
-                          boxShadow: isCurrentlyCheckedIn ? '0 12px 30px rgba(16, 185, 129, 0.12)' : '0 8px 24px var(--shadow-color)',
+                          boxShadow: (isCurrentlyCheckedIn || recognition.goalMetToday) ? '0 12px 30px rgba(16, 185, 129, 0.12)' : '0 8px 24px var(--shadow-color)',
                           transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)'
                         }}>
-                          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                              <span style={{ fontSize: '1.25rem' }}>⏱️</span>
-                              <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 'bold', color: 'var(--text-muted)', letterSpacing: '0.5px' }}>
+                          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                              <span style={{ fontSize: '1.15rem' }}>⏱️</span>
+                              <h3 style={{ margin: 0, fontSize: '0.88rem', fontWeight: 'bold', color: 'var(--text-muted)', letterSpacing: '0.4px' }}>
                                 TODAY'S STUDY HOURS
                               </h3>
                             </div>
                             <div className="value" style={{
-                              fontSize: '2.6rem',
+                              fontSize: 'clamp(1.6rem, 2.1vw, 2.15rem)',
                               fontWeight: '800',
                               fontFamily: 'monospace, var(--font-mono)',
-                              letterSpacing: '-1px',
+                              letterSpacing: '-0.8px',
+                              whiteSpace: 'nowrap',
                               background: (isCurrentlyCheckedIn || recognition.goalMetToday)
                                 ? 'linear-gradient(to right, #10b981, #047857)'
                                 : 'linear-gradient(to right, var(--text-main), #475569)',
                               WebkitBackgroundClip: 'text',
                               WebkitTextFillColor: 'transparent',
                               textShadow: isCurrentlyCheckedIn ? '0 2px 10px rgba(16, 185, 129, 0.15)' : 'none',
-                              marginTop: '0.2rem'
+                              marginTop: '0.15rem'
                             }}>
                               {formatLiveStudyTime(displayTodayHours)}
                             </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.2rem' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.15rem' }}>
                               {isCurrentlyCheckedIn ? (
                                 <span style={{
                                   display: 'inline-flex',
                                   alignItems: 'center',
-                                  gap: '6px',
-                                  fontSize: '0.75rem',
+                                  gap: '5px',
+                                  fontSize: '0.72rem',
                                   fontWeight: 'bold',
                                   color: '#10b981',
                                   background: 'rgba(16, 185, 129, 0.1)',
-                                  padding: '3px 8px',
+                                  padding: '2px 7px',
                                   borderRadius: '20px',
                                   textTransform: 'uppercase',
-                                  letterSpacing: '0.5px'
+                                  letterSpacing: '0.4px'
                                 }}>
                                   <span style={{ width: '6px', height: '6px', backgroundColor: '#10b981', borderRadius: '50%', display: 'inline-block', animation: 'pulse 1.5s infinite' }} />
-                                  Active Ticking
+                                  Active
                                 </span>
                               ) : (
                                 <span style={{
                                   display: 'inline-flex',
                                   alignItems: 'center',
-                                  gap: '6px',
-                                  fontSize: '0.75rem',
+                                  gap: '5px',
+                                  fontSize: '0.72rem',
                                   fontWeight: 'bold',
                                   color: '#64748b',
                                   background: '#f1f5f9',
-                                  padding: '3px 8px',
+                                  padding: '2px 7px',
                                   borderRadius: '20px',
                                   textTransform: 'uppercase',
-                                  letterSpacing: '0.5px'
+                                  letterSpacing: '0.4px'
                                 }}>
                                   Paused
                                 </span>
                               )}
-                              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: '600' }}>
+                              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: '600', whiteSpace: 'nowrap' }}>
                                 Target: {todayTarget > 0 ? `${todayTarget}h` : 'Holiday'}
                               </span>
                               {recognition.goalMetToday && (
                                 <span style={{
-                                  fontSize: '0.72rem',
+                                  fontSize: '0.7rem',
                                   fontWeight: '800',
                                   color: '#059669',
                                   background: 'rgba(16, 185, 129, 0.14)',
-                                  padding: '2px 8px',
+                                  padding: '2px 7px',
                                   borderRadius: '999px',
-                                  border: '1px solid rgba(16, 185, 129, 0.3)'
+                                  border: '1px solid rgba(16, 185, 129, 0.3)',
+                                  whiteSpace: 'nowrap'
                                 }}>
                                   🏆 Goal Met!
                                 </span>
@@ -4102,37 +4105,37 @@ function Dashboard({ user, onLogout }) {
                           </div>
 
                           {/* SVG Circular Progress Ring */}
-                          <div style={{ position: 'relative', width: '90px', height: '90px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                            <svg width="90" height="90" viewBox="0 0 90 90" style={{ transform: 'rotate(-90deg)', width: '100%', height: '100%' }}>
+                          <div style={{ position: 'relative', width: '76px', height: '76px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                            <svg width="76" height="76" viewBox="0 0 76 76" style={{ transform: 'rotate(-90deg)', width: '100%', height: '100%' }}>
                               <circle
-                                cx="45"
-                                cy="45"
-                                r="38"
+                                cx="38"
+                                cy="38"
+                                r="32"
                                 fill="transparent"
                                 stroke="rgba(226, 232, 240, 0.8)"
-                                strokeWidth="6"
+                                strokeWidth="5.5"
                               />
                               <circle
-                                cx="45"
-                                cy="45"
-                                r="38"
+                                cx="38"
+                                cy="38"
+                                r="32"
                                 fill="transparent"
-                                stroke={isCurrentlyCheckedIn ? '#10b981' : 'var(--primary-color)'}
-                                strokeWidth="6"
-                                strokeDasharray={2 * Math.PI * 38}
-                                strokeDashoffset={2 * Math.PI * 38 - (progressPercent / 100) * 2 * Math.PI * 38}
+                                stroke={(isCurrentlyCheckedIn || recognition.goalMetToday) ? '#10b981' : 'var(--primary-color)'}
+                                strokeWidth="5.5"
+                                strokeDasharray={2 * Math.PI * 32}
+                                strokeDashoffset={2 * Math.PI * 32 - (progressPercent / 100) * 2 * Math.PI * 32}
                                 strokeLinecap="round"
                                 style={{
                                   transition: 'stroke-dashoffset 0.6s cubic-bezier(0.4, 0, 0.2, 1)',
-                                  filter: isCurrentlyCheckedIn ? 'drop-shadow(0 0 4px rgba(16, 185, 129, 0.3))' : 'none'
+                                  filter: (isCurrentlyCheckedIn || recognition.goalMetToday) ? 'drop-shadow(0 0 4px rgba(16, 185, 129, 0.3))' : 'none'
                                 }}
                               />
                             </svg>
                             <div style={{ position: 'absolute', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-                              <span style={{ fontSize: '0.95rem', fontWeight: '800', color: isCurrentlyCheckedIn ? '#10b981' : 'var(--text-main)' }}>
+                              <span style={{ fontSize: '0.88rem', fontWeight: '800', color: (isCurrentlyCheckedIn || recognition.goalMetToday) ? '#10b981' : 'var(--text-main)' }}>
                                 {Math.round(progressPercent)}%
                               </span>
-                              <span style={{ fontSize: '0.55rem', fontWeight: '700', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.2px', marginTop: '-2px' }}>
+                              <span style={{ fontSize: '0.52rem', fontWeight: '700', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.2px', marginTop: '-2px' }}>
                                 Done
                               </span>
                             </div>
