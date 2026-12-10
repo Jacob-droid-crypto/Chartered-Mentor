@@ -21,6 +21,7 @@ const {
   getAdminPapers,
   deletePaper,
   downloadAnswerPaper,
+  markAnswerPaperSeen,
   getPaymentConfig,
   updatePaymentConfig,
   updateStudentFees,
@@ -127,6 +128,7 @@ router.post("/upload-paper", protect, adminOnly, upload.single("file"), uploadQu
 router.get("/papers", protect, adminOnly, getAdminPapers);
 router.delete("/paper/:id", protect, adminRoleRequired, deletePaper);
 router.get("/paper/:id/download-answer", protect, adminOnly, downloadAnswerPaper);
+router.post("/paper/:id/mark-seen", protect, adminRoleRequired, markAnswerPaperSeen);
 // Payments
 router.get("/payment-config", protect, adminRoleRequired, getPaymentConfig);
 router.post("/payment-config", protect, adminRoleRequired, updatePaymentConfig);

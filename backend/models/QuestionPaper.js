@@ -54,6 +54,14 @@ const questionPaperSchema = new mongoose.Schema({
     type: Date,
     default: null,
   },
+  answerSeenByAdmin: {
+    type: Boolean,
+    default: false,
+  },
+  answerSeenAt: {
+    type: Date,
+    default: null,
+  },
   createdAt: {
     type: Date,
     default: Date.now,

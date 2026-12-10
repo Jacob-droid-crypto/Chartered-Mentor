@@ -744,6 +744,12 @@ const downloadAnswerPaper = async (req, res) => {
       return res.status(404).json({ message: "Answer sheet not submitted yet" });
     }
 
+    if (req.user && req.user.role === "admin" && !paper.answerSeenByAdmin) {
+      paper.answerSeenByAdmin = true;
+      paper.answerSeenAt = new Date();
+      await paper.save();
+    }
+
     const buffer = Buffer.from(paper.answerFileData, "base64");
 
     res.setHeader("Content-Type", paper.answerFileType || "application/pdf");
@@ -751,6 +757,35 @@ const downloadAnswerPaper = async (req, res) => {
     res.send(buffer);
   } catch (err) {
     console.error("Download answer error:", err);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
+/* ================= MARK ANSWER PAPER SEEN ================= */
+const markAnswerPaperSeen = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const paper = await QuestionPaper.findById(id);
+
+    if (!paper) {
+      return res.status(404).json({ message: "Question Paper not found" });
+    }
+
+    if (!paper.answerUploadedAt) {
+      return res.status(400).json({ message: "Answer sheet not submitted yet" });
+    }
+
+    paper.answerSeenByAdmin = true;
+    paper.answerSeenAt = new Date();
+    await paper.save();
+
+    res.json({
+      message: "Answer paper marked as seen",
+      answerSeenByAdmin: paper.answerSeenByAdmin,
+      answerSeenAt: paper.answerSeenAt,
+    });
+  } catch (err) {
+    console.error("Mark answer seen error:", err);
     res.status(500).json({ message: "Server error" });
   }
 };
@@ -2112,6 +2147,7 @@ module.exports = {
   getAdminPapers,
   deletePaper,
   downloadAnswerPaper,
+  markAnswerPaperSeen,
   getPaymentConfig,
   updatePaymentConfig,
   updateStudentFees,

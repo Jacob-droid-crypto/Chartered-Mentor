@@ -1079,6 +1079,8 @@ const submitAnswerPaper = async (req, res) => {
     paper.answerFileType = answerFileType;
     paper.answerFileData = answerFileData;
     paper.answerUploadedAt = new Date();
+    paper.answerSeenByAdmin = false;
+    paper.answerSeenAt = null;
     await paper.save();
 
     res.json({

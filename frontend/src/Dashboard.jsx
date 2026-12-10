@@ -829,6 +829,76 @@ function Dashboard({ user, onLogout }) {
     return getLocalDateString(d);
   });
 
+  // Question Papers & Unseen Answer Tracking States
+  const [papersFilter, setPapersFilter] = useState('all'); // all, unseen, submitted
+  const [seenAnswerPapers, setSeenAnswerPapers] = useState(() => {
+    try {
+      const saved = localStorage.getItem('cm_seen_answer_papers');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [viewingAnswerPaper, setViewingAnswerPaper] = useState(null);
+
+  const isAnswerPaperSeen = (paper) => {
+    if (!paper || !paper.answerUploadedAt) return true;
+    if (paper.answerSeenByAdmin === true) return true;
+    const recordedUploadTime = seenAnswerPapers[paper._id];
+    return Boolean(recordedUploadTime && recordedUploadTime === String(paper.answerUploadedAt));
+  };
+
+  const markAnswerPaperAsSeenLocal = (paper) => {
+    if (!paper || !paper._id || !paper.answerUploadedAt) return;
+    setSeenAnswerPapers(prev => {
+      const next = { ...prev, [paper._id]: String(paper.answerUploadedAt) };
+      try {
+        localStorage.setItem('cm_seen_answer_papers', JSON.stringify(next));
+      } catch (err) {
+        console.error('Failed to persist seen answer paper state:', err);
+      }
+      return next;
+    });
+    setPapers(prev => Array.isArray(prev)
+      ? prev.map(p => p._id === paper._id ? { ...p, answerSeenByAdmin: true, answerSeenAt: new Date().toISOString() } : p)
+      : prev
+    );
+  };
+
+  const handleMarkAnswerSeen = async (paper) => {
+    markAnswerPaperAsSeenLocal(paper);
+    try {
+      await fetch(`/admin/paper/${paper._id}/mark-seen`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${user.token}` }
+      });
+    } catch (err) {
+      // Ignored safely if backend endpoint is on an older deployment
+    }
+  };
+
+  const handleOpenAnswerPaper = async (paper) => {
+    try {
+      const res = await fetch(`/admin/paper/${paper._id}/download-answer`, {
+        headers: { 'Authorization': `Bearer ${user.token}` }
+      });
+      if (!res.ok) throw new Error('Failed to load answer sheet');
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      if (user.role === 'admin') {
+        markAnswerPaperAsSeenLocal(paper);
+      }
+      setViewingAnswerPaper({
+        paper,
+        url,
+        fileName: paper.answerFileName || 'answer-sheet.pdf',
+        fileType: paper.answerFileType || blob.type || 'application/pdf'
+      });
+    } catch (err) {
+      alert('Error loading answer sheet');
+    }
+  };
+
   // Campus QR Rotation States
   const [campusQRConfig, setCampusQRConfig] = useState({
     activeInToken: "CM-ATTENDANCE-IN",
@@ -3007,6 +3077,7 @@ function Dashboard({ user, onLogout }) {
                             className={`nav-dropdown-item ${activeTab === 'papers' ? 'active' : ''}`}
                             onClick={() => {
                               setShowNavDropdown(false);
+                              setPapersFilter('all');
                               setActiveTab('papers');
                             }}
                           >
@@ -3859,6 +3930,49 @@ function Dashboard({ user, onLogout }) {
               const insideCount = residentialStudents.filter(s => s.currentStatus === 'Inside').length;
               const outsideCount = Math.max(0, residentialStudents.length - insideCount);
 
+              const todayStr = getLocalDateString(getSyncedNow());
+              let dueFeesTillToday = 0;
+              let overdueTillTodayCount = 0;
+              let dueTodayCount = 0;
+              const dueStudentIdsTillToday = new Set();
+
+              if (user.role === 'admin' && Array.isArray(students)) {
+                students.forEach(student => {
+                  if (student.role !== 'student') return;
+                  const remainingBalance = student.totalFees !== undefined
+                    ? Math.max(0, (student.totalFees || 0) - (student.feesPaid || 0))
+                    : 0;
+                  const insts = student.installments || [];
+                  const unpaidInsts = insts.filter(inst => inst.status !== 'Paid');
+
+                  if (unpaidInsts.length > 0) {
+                    unpaidInsts.forEach(inst => {
+                      const amt = inst.adjustedAmount !== undefined ? inst.adjustedAmount : inst.amount;
+                      const dueDateStr = inst.dueDate ? getLocalDateString(new Date(inst.dueDate)) : '';
+                      if (dueDateStr && dueDateStr <= todayStr) {
+                        dueFeesTillToday += (amt || 0);
+                        dueStudentIdsTillToday.add(student.userId || student._id);
+                        if (dueDateStr < todayStr) overdueTillTodayCount++;
+                        else dueTodayCount++;
+                      }
+                    });
+                  } else if (remainingBalance > 0 && student.nextPaymentDueDate) {
+                    const dueDateStr = getLocalDateString(new Date(student.nextPaymentDueDate));
+                    if (dueDateStr && dueDateStr <= todayStr) {
+                      dueFeesTillToday += remainingBalance;
+                      dueStudentIdsTillToday.add(student.userId || student._id);
+                      if (dueDateStr < todayStr) overdueTillTodayCount++;
+                      else dueTodayCount++;
+                    }
+                  }
+                });
+              }
+
+              const dueStudentsTillTodayCount = dueStudentIdsTillToday.size;
+              const submittedAnswerPapers = Array.isArray(papers) ? papers.filter(p => Boolean(p.answerUploadedAt)) : [];
+              const unseenAnswerPapers = submittedAnswerPapers.filter(p => !isAnswerPaperSeen(p));
+              const unseenAnswerCount = unseenAnswerPapers.length;
+
               return (
                 <div className="dashboard-cards" style={{ marginBottom: '2rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1.25rem' }}>
                   <div className="card" style={{ cursor: 'pointer', border: todayAttendanceFilter === 'inside' ? '2px solid #10b981' : undefined, background: todayAttendanceFilter === 'inside' ? 'rgba(16, 185, 129, 0.04)' : undefined }} onClick={() => { setTodayAttendanceFilter('inside'); const el = document.getElementById('today-summary-section'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }}>
@@ -3871,6 +3985,69 @@ function Dashboard({ user, onLogout }) {
                     <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>Outside Campus</h3>
                     <div className="value" style={{ color: '#ef4444' }}>{outsideCount}</div>
                   </div>
+                  {user.role === 'admin' && (
+                    <>
+                      <div
+                        className="card"
+                        style={{
+                          cursor: 'pointer',
+                          border: dueFeesTillToday > 0 ? '1.5px solid rgba(245, 158, 11, 0.45)' : '1.5px solid rgba(16, 185, 129, 0.35)'
+                        }}
+                        onClick={() => {
+                          const targetFilter = overdueTillTodayCount > 0 && dueTodayCount === 0
+                            ? 'overdue'
+                            : dueTodayCount > 0 && overdueTillTodayCount === 0
+                              ? 'due_today'
+                              : 'all';
+                          setDueFilterType(targetFilter);
+                          setActiveTab('due_students');
+                        }}
+                        title="Click to view due students till today"
+                      >
+                        <div className="card-icon" style={{ background: dueFeesTillToday > 0 ? 'rgba(245, 158, 11, 0.15)' : 'rgba(16, 185, 129, 0.15)', color: dueFeesTillToday > 0 ? '#d97706' : '#10b981' }}>💰</div>
+                        <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>Due Fees Till Today</h3>
+                        <div className="value" style={{ color: dueFeesTillToday > 0 ? '#d97706' : '#10b981' }}>
+                          ₹{dueFeesTillToday.toLocaleString('en-IN')}
+                        </div>
+                        <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '0.35rem', fontWeight: 500 }}>
+                          {dueStudentsTillTodayCount > 0
+                            ? `${dueStudentsTillTodayCount} ${dueStudentsTillTodayCount === 1 ? 'student' : 'students'} due till today`
+                            : 'All dues cleared till today'}
+                        </div>
+                      </div>
+
+                      <div
+                        className="card"
+                        style={{
+                          cursor: 'pointer',
+                          border: unseenAnswerCount > 0 ? '1.5px solid rgba(99, 102, 241, 0.45)' : undefined
+                        }}
+                        onClick={() => {
+                          setPapersFilter(unseenAnswerCount > 0 ? 'unseen' : 'submitted');
+                          setActiveTab('papers');
+                        }}
+                        title="Tap to open Answer Papers tab"
+                      >
+                        <div className="card-icon" style={{ background: unseenAnswerCount > 0 ? 'rgba(99, 102, 241, 0.15)' : 'rgba(16, 185, 129, 0.15)', color: unseenAnswerCount > 0 ? 'var(--primary-color)' : '#10b981' }}>📝</div>
+                        <h3 style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+                          <span>Unseen Answer Papers</span>
+                          {unseenAnswerCount > 0 && (
+                            <span style={{ fontSize: '0.7rem', background: '#ef4444', color: 'white', padding: '2px 8px', borderRadius: '999px', fontWeight: 700 }}>
+                              NEW
+                            </span>
+                          )}
+                        </h3>
+                        <div className="value" style={{ color: unseenAnswerCount > 0 ? 'var(--primary-color)' : '#10b981' }}>
+                          {unseenAnswerCount}
+                        </div>
+                        <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '0.35rem', fontWeight: 500 }}>
+                          {unseenAnswerCount > 0
+                            ? 'Uploaded by students • Tap to view'
+                            : 'All uploaded answer papers seen'}
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
               );
             })()}
@@ -4718,7 +4895,65 @@ function Dashboard({ user, onLogout }) {
             )}
 
             <div className="card">
-              <h3 style={{ marginBottom: '1.5rem' }}>{(user.role === 'admin' || user.role === 'staff') ? 'Scheduled Question Papers' : 'Available Question Papers'}</h3>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.5rem' }}>
+                <h3 style={{ margin: 0 }}>{(user.role === 'admin' || user.role === 'staff') ? 'Scheduled Question Papers' : 'Available Question Papers'}</h3>
+                {(user.role === 'admin' || user.role === 'staff') && (() => {
+                  const submittedCount = papers.filter(p => Boolean(p.answerUploadedAt)).length;
+                  const unseenCount = papers.filter(p => p.answerUploadedAt && !isAnswerPaperSeen(p)).length;
+                  return (
+                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => setPapersFilter('all')}
+                        style={{
+                          padding: '0.45rem 0.9rem',
+                          borderRadius: '8px',
+                          border: '1px solid var(--glass-border)',
+                          background: papersFilter === 'all' ? 'var(--primary-color)' : 'rgba(255,255,255,0.6)',
+                          color: papersFilter === 'all' ? 'white' : 'var(--text-main)',
+                          fontWeight: 'bold',
+                          fontSize: '0.82rem',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        All ({papers.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPapersFilter('unseen')}
+                        style={{
+                          padding: '0.45rem 0.9rem',
+                          borderRadius: '8px',
+                          border: '1px solid var(--glass-border)',
+                          background: papersFilter === 'unseen' ? '#ef4444' : 'rgba(255,255,255,0.6)',
+                          color: papersFilter === 'unseen' ? 'white' : (unseenCount > 0 ? '#ef4444' : 'var(--text-main)'),
+                          fontWeight: 'bold',
+                          fontSize: '0.82rem',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Unseen Answers ({unseenCount})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPapersFilter('submitted')}
+                        style={{
+                          padding: '0.45rem 0.9rem',
+                          borderRadius: '8px',
+                          border: '1px solid var(--glass-border)',
+                          background: papersFilter === 'submitted' ? '#10b981' : 'rgba(255,255,255,0.6)',
+                          color: papersFilter === 'submitted' ? 'white' : 'var(--text-main)',
+                          fontWeight: 'bold',
+                          fontSize: '0.82rem',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Submitted Answers ({submittedCount})
+                      </button>
+                    </div>
+                  );
+                })()}
+              </div>
               
               {user.role !== 'admin' && user.role !== 'staff' && (
                 <div style={{
@@ -4742,7 +4977,28 @@ function Dashboard({ user, onLogout }) {
               )}
 
               <div className="activity-list">
-                {papers.map((paper) => {
+                {(() => {
+                  const visiblePapers = (user.role === 'admin' || user.role === 'staff')
+                    ? papers.filter(paper => {
+                        if (papersFilter === 'unseen') return paper.answerUploadedAt && !isAnswerPaperSeen(paper);
+                        if (papersFilter === 'submitted') return Boolean(paper.answerUploadedAt);
+                        return true;
+                      })
+                    : papers;
+
+                  if (visiblePapers.length === 0) {
+                    return (
+                      <p style={{ color: 'var(--text-muted)' }}>
+                        {papersFilter === 'unseen'
+                          ? 'No unseen answer papers. All uploaded answer sheets have been reviewed.'
+                          : papersFilter === 'submitted'
+                            ? 'No submitted answer papers yet.'
+                            : 'No question papers available.'}
+                      </p>
+                    );
+                  }
+
+                  return visiblePapers.map((paper) => {
                   if (user.role === 'student') {
                     return (
                       <StudentPaperCard
@@ -4780,29 +5036,42 @@ function Dashboard({ user, onLogout }) {
 
                   const targetStudent = students.find(s => s.userId === paper.target);
                   const studentDisplayName = targetStudent ? `${targetStudent.name} (${paper.target})` : paper.target;
+                  const isUnseen = Boolean(paper.answerUploadedAt && !isAnswerPaperSeen(paper));
 
                   return (
-                    <div key={paper._id} className="activity-item" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1.2rem', padding: '1.2rem', background: 'white', borderRadius: '12px', border: '1px solid var(--glass-border)', boxShadow: '0 2px 8px rgba(0,0,0,0.01)' }}>
+                    <div key={paper._id} className="activity-item" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1.2rem', padding: '1.2rem', background: 'white', borderRadius: '12px', border: isUnseen ? '2px solid rgba(99, 102, 241, 0.5)' : '1px solid var(--glass-border)', boxShadow: isUnseen ? '0 4px 14px rgba(99, 102, 241, 0.1)' : '0 2px 8px rgba(0,0,0,0.01)' }}>
                       <div>
-                        <strong style={{ fontSize: '1.1rem', color: 'var(--text-main)' }}>{paper.title}</strong>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                          <strong style={{ fontSize: '1.1rem', color: 'var(--text-main)' }}>{paper.title}</strong>
+                          {isUnseen && user.role === 'admin' && (
+                            <span style={{ fontSize: '0.72rem', background: '#ef4444', color: 'white', padding: '2px 8px', borderRadius: '999px', fontWeight: 'bold' }}>
+                              UNSEEN ANSWER
+                            </span>
+                          )}
+                          {paper.answerUploadedAt && !isUnseen && user.role === 'admin' && (
+                            <span style={{ fontSize: '0.72rem', background: 'rgba(16, 185, 129, 0.12)', color: '#059669', padding: '2px 8px', borderRadius: '999px', fontWeight: 'bold' }}>
+                              ✓ Seen
+                            </span>
+                          )}
+                        </div>
                         <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginTop: '0.4rem', display: 'flex', flexWrap: 'wrap', gap: '1rem' }}>
                           <span>Target: <strong>{studentDisplayName}</strong></span>
                           <span>Scheduled Date: <strong>{new Date(paper.scheduledTime).toLocaleDateString()}</strong></span>
                           <span>Exam: <strong>{paper.examDuration || 180}m</strong> | Upload: <strong>{paper.uploadDuration || 15}m</strong></span>
                         </div>
-                        {paper.startTime && (
+                        {(paper.startTime || paper.answerUploadedAt) && (
                           <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.3rem' }}>
-                            Started: {new Date(paper.startTime).toLocaleString()}
-                            {paper.answerUploadedAt && ` • Submitted: ${new Date(paper.answerUploadedAt).toLocaleString()}`}
+                            {paper.startTime && `Started: ${new Date(paper.startTime).toLocaleString()}`}
+                            {paper.answerUploadedAt && `${paper.startTime ? ' • ' : ''}Submitted: ${new Date(paper.answerUploadedAt).toLocaleString()}`}
                           </div>
                         )}
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '1.2rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
                         <span style={{ fontSize: '0.8rem', color: statusColor, background: statusBg, padding: '4px 10px', borderRadius: '12px', fontWeight: 'bold', textTransform: 'uppercase' }}>
                           {statusText}
                         </span>
 
-                        <div style={{ display: 'flex', gap: '0.5rem' }}>
+                        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
                           <button onClick={async () => {
                             try {
                               const res = await fetch(`/student/paper/${paper._id}/download`, {
@@ -4825,26 +5094,49 @@ function Dashboard({ user, onLogout }) {
                           </button>
 
                           {paper.answerUploadedAt && (
-                            <button onClick={async () => {
-                              try {
-                                const res = await fetch(`/admin/paper/${paper._id}/download-answer`, {
-                                  headers: { 'Authorization': `Bearer ${user.token}` }
-                                });
-                                if (!res.ok) throw new Error();
-                                const blob = await res.blob();
-                                const url = window.URL.createObjectURL(blob);
-                                const a = document.createElement('a');
-                                a.href = url;
-                                a.download = paper.answerFileName || 'answer-sheet.pdf';
-                                document.body.appendChild(a);
-                                a.click();
-                                a.remove();
-                              } catch (err) {
-                                alert("Error downloading answer sheet");
-                              }
-                            }} style={{ padding: '0.45rem 0.9rem', background: 'rgba(16, 185, 129, 0.08)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.2)', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', fontSize: '0.8rem' }} title="Download Scanned Answer Sheet">
-                              Answer 📥
-                            </button>
+                            <>
+                              <button
+                                onClick={() => handleOpenAnswerPaper(paper)}
+                                style={{ padding: '0.45rem 0.9rem', background: 'rgba(99, 102, 241, 0.1)', color: '#4f46e5', border: '1px solid rgba(99, 102, 241, 0.25)', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', fontSize: '0.8rem' }}
+                                title="View Scanned Answer Sheet"
+                              >
+                                View 👁️
+                              </button>
+
+                              <button onClick={async () => {
+                                try {
+                                  const res = await fetch(`/admin/paper/${paper._id}/download-answer`, {
+                                    headers: { 'Authorization': `Bearer ${user.token}` }
+                                  });
+                                  if (!res.ok) throw new Error();
+                                  const blob = await res.blob();
+                                  const url = window.URL.createObjectURL(blob);
+                                  const a = document.createElement('a');
+                                  a.href = url;
+                                  a.download = paper.answerFileName || 'answer-sheet.pdf';
+                                  document.body.appendChild(a);
+                                  a.click();
+                                  a.remove();
+                                  if (user.role === 'admin') {
+                                    markAnswerPaperAsSeenLocal(paper);
+                                  }
+                                } catch (err) {
+                                  alert("Error downloading answer sheet");
+                                }
+                              }} style={{ padding: '0.45rem 0.9rem', background: 'rgba(16, 185, 129, 0.08)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.2)', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', fontSize: '0.8rem' }} title="Download Scanned Answer Sheet">
+                                Answer 📥
+                              </button>
+
+                              {isUnseen && user.role === 'admin' && (
+                                <button
+                                  onClick={() => handleMarkAnswerSeen(paper)}
+                                  style={{ padding: '0.45rem 0.8rem', background: 'rgba(100, 116, 139, 0.08)', color: '#475569', border: '1px solid rgba(100, 116, 139, 0.25)', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', fontSize: '0.8rem' }}
+                                  title="Mark Answer Paper as Seen"
+                                >
+                                  Mark Seen ✓
+                                </button>
+                              )}
+                            </>
                           )}
 
                           {user.role === 'admin' && (
@@ -4858,8 +5150,8 @@ function Dashboard({ user, onLogout }) {
                       </div>
                     </div>
                   );
-                })}
-                {papers.length === 0 && <p style={{ color: 'var(--text-muted)' }}>No question papers available.</p>}
+                });
+                })()}
               </div>
             </div>
           </>
@@ -9772,6 +10064,104 @@ function Dashboard({ user, onLogout }) {
         );
       })()}
       
+      {/* ANSWER PAPER PREVIEW MODAL */}
+      {viewingAnswerPaper && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(15, 23, 42, 0.75)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 9999,
+            padding: '1rem'
+          }}
+        >
+          <div
+            style={{
+              background: 'var(--surface-solid, #ffffff)',
+              borderRadius: '18px',
+              maxWidth: '920px',
+              width: '100%',
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.3)'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.5rem', borderBottom: '1px solid var(--glass-border)', gap: '1rem', flexWrap: 'wrap' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--text-main)' }}>
+                  📝 {viewingAnswerPaper.paper.title}
+                </h3>
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                  {viewingAnswerPaper.fileName}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center' }}>
+                <a
+                  href={viewingAnswerPaper.url}
+                  download={viewingAnswerPaper.fileName}
+                  style={{
+                    padding: '0.5rem 1rem',
+                    background: '#10b981',
+                    color: 'white',
+                    borderRadius: '8px',
+                    textDecoration: 'none',
+                    fontWeight: 'bold',
+                    fontSize: '0.85rem'
+                  }}
+                >
+                  Download 📥
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (viewingAnswerPaper.url) {
+                      window.URL.revokeObjectURL(viewingAnswerPaper.url);
+                    }
+                    setViewingAnswerPaper(null);
+                  }}
+                  style={{
+                    padding: '0.5rem 0.9rem',
+                    background: '#ef4444',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: '8px',
+                    fontWeight: 'bold',
+                    fontSize: '0.85rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Close ✕
+                </button>
+              </div>
+            </div>
+            <div style={{ flex: 1, overflow: 'auto', padding: '1rem', background: '#f8fafc', display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
+              {viewingAnswerPaper.fileType.startsWith('image/') ? (
+                <img
+                  src={viewingAnswerPaper.url}
+                  alt={viewingAnswerPaper.fileName}
+                  style={{ maxWidth: '100%', maxHeight: '72vh', objectFit: 'contain', borderRadius: '8px', boxShadow: '0 4px 16px rgba(0,0,0,0.08)' }}
+                />
+              ) : (
+                <iframe
+                  src={viewingAnswerPaper.url}
+                  title={viewingAnswerPaper.fileName}
+                  style={{ width: '100%', height: '72vh', border: 'none', borderRadius: '8px', background: 'white' }}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
 {/* Mobile Bottom Navigation Bar (app-like structure) */}
       <nav className="mobile-bottom-nav">
         <ul className="mobile-bottom-nav-list">
@@ -9835,7 +10225,7 @@ function Dashboard({ user, onLogout }) {
               </li>
               <li
                 className={`mobile-bottom-nav-item ${activeTab === 'papers' ? 'active' : ''}`}
-                onClick={() => setActiveTab('papers')}
+                onClick={() => { setPapersFilter('all'); setActiveTab('papers'); }}
               >
                 <span className="nav-icon">📄</span>
                 <span className="nav-text">Question Papers</span>
