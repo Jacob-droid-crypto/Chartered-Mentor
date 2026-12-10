@@ -844,8 +844,7 @@ function Dashboard({ user, onLogout }) {
     }
   }, [activeTab, feeSetupStudent, feeSetupReturnTab]);
   const [editingPayment, setEditingPayment] = useState(null);
-  const [paymentSearchQuery, setPaymentSearchQuery] = useState('');
-  const [savedRemarkStudentId, setSavedRemarkStudentId] = useState(null);
+  const [verifySelections, setVerifySelections] = useState({});
 
   // Due Students Tab States
   const [dueSearchQuery, setDueSearchQuery] = useState('');
@@ -6205,278 +6204,6 @@ function Dashboard({ user, onLogout }) {
                   </form>
                 </div>
 
-                <div className="card" style={{ marginBottom: '2rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.2rem', flexWrap: 'wrap', gap: '1rem' }}>
-                    <div>
-                      <h3 style={{ margin: 0, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        <span>👥</span> Student Fee Ledger & Payment Remarks
-                      </h3>
-                      <p style={{ color: 'var(--text-muted)', margin: '0.3rem 0 0 0', fontSize: '0.9rem' }}>
-                        Track each student's fee breakups, balances, and maintain remarks in the paragraph box below. Editable anytime.
-                      </p>
-                    </div>
-                    <div style={{ display: 'flex', gap: '0.8rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                      <input
-                        type="text"
-                        placeholder="🔍 Search student name, ID, course..."
-                        value={paymentSearchQuery}
-                        onChange={e => setPaymentSearchQuery(e.target.value)}
-                        style={{ padding: '0.6rem 1rem', borderRadius: '8px', border: '1px solid var(--glass-border)', fontSize: '0.9rem', minWidth: '240px', background: 'white' }}
-                      />
-                    </div>
-                  </div>
-
-                  <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '850px' }}>
-                      <thead>
-                        <tr style={{ background: 'rgba(59, 130, 246, 0.05)', borderBottom: '2px solid var(--glass-border)', color: 'var(--text-main)', fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                          <th style={{ padding: '0.8rem 1rem' }}>Student</th>
-                          <th style={{ padding: '0.8rem 1rem' }}>Total Fee</th>
-                          <th style={{ padding: '0.8rem 1rem' }}>Paid</th>
-                          <th style={{ padding: '0.8rem 1rem' }}>Balance</th>
-                          <th style={{ padding: '0.8rem 1rem', minWidth: '380px' }}>Installments & Separate Remark Boxes</th>
-                          <th style={{ padding: '0.8rem 1rem', minWidth: '230px' }}>Overall Student Remarks</th>
-                          <th style={{ padding: '0.8rem 1rem', textAlign: 'center' }}>Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {Array.isArray(students) && students
-                          .filter(s => {
-                            if (s.role !== 'student') return false;
-                            if (!paymentSearchQuery.trim()) return true;
-                            const q = paymentSearchQuery.toLowerCase();
-                            return (s.name && s.name.toLowerCase().includes(q)) ||
-                                   (s.userId && s.userId.toLowerCase().includes(q)) ||
-                                   (s.course && s.course.toLowerCase().includes(q)) ||
-                                   (s.batch && s.batch.toLowerCase().includes(q));
-                          })
-                          .map((stud) => {
-                            const totalFee = stud.totalFees || 0;
-                            const paid = stud.feesPaid || 0;
-                            const balance = totalFee - paid;
-                            return (
-                              <tr key={stud.userId} style={{ borderBottom: '1px solid var(--glass-border)', verticalAlign: 'top' }}>
-                                <td style={{ padding: '1rem' }}>
-                                  <strong style={{ color: 'var(--text-main)', display: 'block', fontSize: '0.95rem' }}>{stud.name}</strong>
-                                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>#{stud.userId} • {stud.course}</span>
-                                  {stud.batch && <div style={{ fontSize: '0.75rem', color: 'var(--primary-color)', fontWeight: 'bold' }}>Batch: {stud.batch}</div>}
-                                </td>
-                                <td style={{ padding: '1rem', fontWeight: 'bold', fontSize: '0.95rem', color: 'var(--text-main)' }}>
-                                  ₹{totalFee}
-                                </td>
-                                <td style={{ padding: '1rem', fontWeight: 'bold', fontSize: '0.95rem', color: '#10b981' }}>
-                                  ₹{paid}
-                                </td>
-                                <td style={{ padding: '1rem', fontWeight: 'bold', fontSize: '0.95rem', color: balance > 0 ? '#ef4444' : '#10b981' }}>
-                                  ₹{balance}
-                                  {stud.nextPaymentDueDate && (
-                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 'normal', marginTop: '2px' }}>
-                                      Due: {new Date(stud.nextPaymentDueDate).toLocaleDateString()}
-                                    </div>
-                                  )}
-                                </td>
-                                <td style={{ padding: '1rem' }}>
-                                  {Array.isArray(stud.installments) && stud.installments.length > 0 ? (
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                                      {stud.installments.map((inst, iIdx) => (
-                                        <div key={iIdx} style={{ background: '#f8fafc', padding: '0.6rem 0.8rem', borderRadius: '8px', border: '1px solid var(--glass-border)' }}>
-                                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem', flexWrap: 'wrap', gap: '0.3rem' }}>
-                                            <span style={{ fontWeight: 'bold', fontSize: '0.82rem', color: 'var(--text-main)' }}>
-                                              📌 Installment {iIdx + 1}: ₹{inst.amount}
-                                            </span>
-                                            <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-                                              <span style={{
-                                                fontSize: '0.72rem',
-                                                padding: '1px 6px',
-                                                borderRadius: '4px',
-                                                fontWeight: 'bold',
-                                                background: inst.status === 'Paid' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)',
-                                                color: inst.status === 'Paid' ? '#10b981' : '#ef4444'
-                                              }}>
-                                                {inst.status === 'Paid' ? '✓ Paid' : '⏳ Unpaid'}
-                                              </span>
-                                              {inst.dueDate && (
-                                                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                                                  Due: {new Date(inst.dueDate).toLocaleDateString()}
-                                                </span>
-                                              )}
-                                            </div>
-                                          </div>
-                                          <div>
-                                            <label style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 'bold', marginBottom: '2px' }}>
-                                              Installment {iIdx + 1} Remark Box:
-                                            </label>
-                                            <textarea
-                                              rows={2}
-                                              key={'inst-remark-key-' + stud.userId + '-' + iIdx + '-' + (inst.remarks || '')}
-                                              id={'inst-remark-' + stud.userId + '-' + iIdx}
-                                              defaultValue={inst.remarks || ''}
-                                              placeholder={'Installment ' + (iIdx + 1) + ' remarks (editable anytime)...'}
-                                              style={{ width: '100%', padding: '0.4rem 0.5rem', borderRadius: '5px', border: '1px solid var(--glass-border)', fontSize: '0.8rem', background: 'white', color: 'var(--text-main)', resize: 'vertical' }}
-                                            />
-                                            <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.4rem', marginTop: '3px' }}>
-                                              {savedRemarkStudentId === (stud.userId + '-inst-' + iIdx) && (
-                                                <span style={{ fontSize: '0.72rem', color: '#10b981', fontWeight: 'bold' }}>✓ Saved!</span>
-                                              )}
-                                              <button
-                                                type="button"
-                                                onClick={async () => {
-                                                  const val = document.getElementById('inst-remark-' + stud.userId + '-' + iIdx)?.value || '';
-                                                  try {
-                                                    const res = await fetch('/admin/student/' + stud.userId + '/installment-remark', {
-                                                      method: 'POST',
-                                                      headers: { 'Authorization': 'Bearer ' + user.token, 'Content-Type': 'application/json' },
-                                                      body: JSON.stringify({ installmentIndex: iIdx, remarks: val })
-                                                    });
-                                                    if (!res.ok) throw new Error(await res.text());
-                                                    setSavedRemarkStudentId(stud.userId + '-inst-' + iIdx);
-                                                    setTimeout(() => setSavedRemarkStudentId(null), 2500);
-                                                    setStudents(prev => prev.map(s => {
-                                                      if (s.userId !== stud.userId) return s;
-                                                      const updatedInsts = Array.isArray(s.installments) ? [...s.installments] : [];
-                                                      if (updatedInsts[iIdx]) {
-                                                        updatedInsts[iIdx] = { ...updatedInsts[iIdx], remarks: val };
-                                                      }
-                                                      return { ...s, installments: updatedInsts };
-                                                    }));
-                                                  } catch (err) {
-                                                    alert('Error saving installment remark: ' + err.message);
-                                                  }
-                                                }}
-                                                style={{ padding: '0.2rem 0.6rem', background: '#3b82f6', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 'bold' }}
-                                              >
-                                                💾 Save Inst {iIdx + 1} Remark
-                                              </button>
-                                            </div>
-                                          </div>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  ) : (
-                                    <div style={{ padding: '0.6rem', background: 'rgba(0,0,0,0.02)', borderRadius: '6px', textAlign: 'center' }}>
-                                      <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.3rem' }}>No installments configured</span>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setFeeSetupStudent({
-                                            userId: stud.userId,
-                                            name: stud.name,
-                                            totalFees: stud.totalFees || 0,
-                                            feeRemarks: stud.feeRemarks || '',
-                                            installments: [
-                                              { amount: stud.totalFees ? Math.round(Number(stud.totalFees) / 3) : '', dueDate: '', status: 'Unpaid', remarks: '' },
-                                              { amount: stud.totalFees ? Math.round(Number(stud.totalFees) / 3) : '', dueDate: '', status: 'Unpaid', remarks: '' },
-                                              { amount: stud.totalFees ? (Number(stud.totalFees) - 2 * Math.round(Number(stud.totalFees) / 3)) : '', dueDate: '', status: 'Unpaid', remarks: '' }
-                                            ],
-                                            feeHistory: stud.feeHistory || []
-                                          });
-                                          setFeeSetupReturnTab('payments');
-                                          setActiveTab('feeSetup');
-                                        }}
-                                        style={{ padding: '0.3rem 0.75rem', background: '#10b981', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 'bold' }}
-                                      >
-                                        ➕ Create Installments
-                                      </button>
-                                    </div>
-                                  )}
-                                </td>
-                                <td style={{ padding: '1rem' }}>
-                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                                    <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 'bold' }}>General Student Notes:</label>
-                                    <textarea
-                                      rows={2}
-                                      placeholder="General payment remarks for this student..."
-                                      key={'student-fee-remark-key-' + stud.userId + '-' + (stud.feeRemarks || '')}
-                                      defaultValue={stud.feeRemarks || ''}
-                                      id={'student-fee-remark-' + stud.userId}
-                                      style={{ width: '100%', padding: '0.5rem', borderRadius: '6px', border: '1px solid var(--glass-border)', fontSize: '0.85rem', background: 'white', color: 'var(--text-main)', resize: 'vertical' }}
-                                    />
-                                    <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.5rem' }}>
-                                      {savedRemarkStudentId === stud.userId && (
-                                        <span style={{ fontSize: '0.75rem', color: '#10b981', fontWeight: 'bold' }}>✓ Saved!</span>
-                                      )}
-                                      <button
-                                        type="button"
-                                        onClick={async () => {
-                                          const val = document.getElementById('student-fee-remark-' + stud.userId)?.value || '';
-                                          try {
-                                            const res = await fetch('/admin/student/' + stud.userId + '/fee-remarks', {
-                                              method: 'POST',
-                                              headers: { 'Authorization': 'Bearer ' + user.token, 'Content-Type': 'application/json' },
-                                              body: JSON.stringify({ feeRemarks: val })
-                                            });
-                                            if (!res.ok) throw new Error(await res.text());
-                                            setSavedRemarkStudentId(stud.userId);
-                                            setTimeout(() => setSavedRemarkStudentId(null), 2500);
-                                            setStudents(prev => prev.map(s => s.userId === stud.userId ? { ...s, feeRemarks: val } : s));
-                                          } catch (err) {
-                                            alert('Error saving remarks: ' + err.message);
-                                          }
-                                        }}
-                                        style={{ padding: '0.3rem 0.75rem', background: '#10b981', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 'bold' }}
-                                      >
-                                        💾 Save Overall
-                                      </button>
-                                    </div>
-                                  </div>
-                                </td>
-                                <td style={{ padding: '1rem', textAlign: 'center' }}>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const formatInputDate = (d) => {
-                                        if (!d) return '';
-                                        const dateObj = new Date(d);
-                                        if (isNaN(dateObj.getTime())) return '';
-                                        const year = dateObj.getFullYear();
-                                        const month = String(dateObj.getMonth() + 1).padStart(2, '0');
-                                        const day = String(dateObj.getDate()).padStart(2, '0');
-                                        return year + '-' + month + '-' + day;
-                                      };
-
-                                      const existingInstallments = Array.isArray(stud.installments) && stud.installments.length > 0
-                                        ? stud.installments.map(inst => ({
-                                          amount: inst.amount || '',
-                                          dueDate: formatInputDate(inst.dueDate),
-                                          status: inst.status || 'Unpaid',
-                                          paidDate: formatInputDate(inst.paidDate),
-                                          remarks: inst.remarks || ''
-                                        }))
-                                        : [
-                                          { amount: stud.totalFees ? Math.round(Number(stud.totalFees) / 3) : '', dueDate: '', status: 'Unpaid', remarks: '' },
-                                          { amount: stud.totalFees ? Math.round(Number(stud.totalFees) / 3) : '', dueDate: '', status: 'Unpaid', remarks: '' },
-                                          { amount: stud.totalFees ? (Number(stud.totalFees) - 2 * Math.round(Number(stud.totalFees) / 3)) : '', dueDate: '', status: 'Unpaid', remarks: '' }
-                                        ];
-
-                                      setFeeSetupStudent({
-                                        userId: stud.userId,
-                                        name: stud.name,
-                                        totalFees: stud.totalFees || '',
-                                        feeRemarks: stud.feeRemarks || '',
-                                        nextPaymentDueDate: formatInputDate(stud.nextPaymentDueDate),
-                                        installments: existingInstallments,
-                                        feeHistory: stud.feeHistory || [],
-                                        feesPaid: stud.feesPaid || 0
-                                      });
-                                      setFeeSetupReturnTab('payments');
-                                      setActiveTab('feeSetup');
-                                    }}
-                                    style={{ padding: '0.4rem 0.8rem', background: '#3b82f6', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 'bold', whiteSpace: 'nowrap' }}
-                                  >
-                                    💰 Set Fees
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                      </tbody>
-                    </table>
-                    {(!students || students.filter(s => s.role === 'student').length === 0) && (
-                      <p style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2rem' }}>No student records found.</p>
-                    )}
-                  </div>
-                </div>
-
                 <div className="card">
                   <h3 style={{ marginBottom: '1.5rem', color: 'var(--text-main)' }}>Recent Received Payments</h3>
                   <div className="activity-list">
@@ -6484,7 +6211,7 @@ function Dashboard({ user, onLogout }) {
                       .sort((a, b) => new Date(b.date) - new Date(a.date))
                       .slice(0, 50)
                       .map((fee, idx) => (
-                        <div key={idx} className="activity-item" style={{ alignItems: 'center' }}>
+                        <div key={fee._id || idx} className="activity-item" style={{ alignItems: 'center' }}>
                           <div>
                             <strong style={{ fontSize: '1.1rem', color: '#10b981' }}>+ ₹{fee.amount}</strong>
                             <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
@@ -6495,6 +6222,11 @@ function Dashboard({ user, onLogout }) {
                                   Installment {fee.installmentNumber}
                                 </span>
                               )}
+                              {fee.remarks && (
+                                <span style={{ background: 'rgba(99, 102, 241, 0.08)', color: '#4f46e5', padding: '2px 8px', borderRadius: '4px', fontSize: '0.8rem', fontWeight: '600' }}>
+                                  📝 {fee.remarks}
+                                </span>
+                              )}
                             </div>
                           </div>
                           <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.5rem' }}>
@@ -6502,74 +6234,127 @@ function Dashboard({ user, onLogout }) {
                             <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{new Date(fee.date).toLocaleDateString()}</div>
                             {fee.status === 'Pending' && (() => {
                               const unpaidInstallments = fee.studentObj?.installments || [];
+                              const currentSel = verifySelections[fee._id] || { installmentIndex: '', remarks: '' };
                               return (
-                                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '0.5rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                                  <select
-                                    id={`assign-installment-${fee._id}`}
-                                    defaultValue=""
-                                    style={{ padding: '0.3rem', borderRadius: '4px', border: '1px solid var(--glass-border)', fontSize: '0.85rem', background: 'white', color: 'var(--text-main)' }}
-                                  >
-                                    <option value="">-- Select Installment --</option>
-                                    {unpaidInstallments.map((inst, uIdx) => (
-                                      <option key={uIdx} value={uIdx}>
-                                        Inst {uIdx + 1} (₹{inst.amount}) - {inst.status}
-                                      </option>
-                                    ))}
-                                  </select>
-                                  <button
-                                    type="button"
-                                    onClick={async () => {
-                                      const selectEl = document.getElementById(`assign-installment-${fee._id}`);
-                                      const selectedIdxStr = selectEl ? selectEl.value : '';
-                                      const bodyData = {};
-                                      if (selectedIdxStr !== '') {
-                                        bodyData.installmentIndex = Number(selectedIdxStr);
-                                      }
-                                      try {
-                                        setLoading(true);
-                                        const res = await fetch(`/admin/student/${fee.studentId}/payment/${fee._id}/approve`, {
-                                          method: 'POST',
-                                          headers: {
-                                            'Authorization': `Bearer ${user.token}`,
-                                            'Content-Type': 'application/json'
-                                          },
-                                          body: JSON.stringify(bodyData)
-                                        });
-                                        if (!res.ok) throw new Error(await res.text());
-                                        alert('Payment verified successfully!');
-                                        fetchStudentsData();
-                                      } catch (e) {
-                                        alert('Error: ' + e.message);
-                                      } finally {
-                                        setLoading(false);
-                                      }
-                                    }}
-                                    style={{ padding: '0.3rem 0.8rem', background: '#10b981', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 'bold' }}
-                                  >
-                                    Verify
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={async () => {
-                                      try {
-                                        setLoading(true);
-                                        const res = await fetch(`/admin/student/${fee.studentId}/payment/${fee._id}/reject`, {
-                                          method: 'POST',
-                                          headers: { 'Authorization': `Bearer ${user.token}` }
-                                        });
-                                        if (!res.ok) throw new Error(await res.text());
-                                        alert('Payment rejected successfully!');
-                                        fetchStudentsData();
-                                      } catch (e) {
-                                        alert('Error: ' + e.message);
-                                      } finally {
-                                        setLoading(false);
-                                      }
-                                    }}
-                                    style={{ padding: '0.3rem 0.8rem', background: '#ef4444', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 'bold' }}
-                                  >
-                                    Reject
-                                  </button>
+                                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.5rem', marginTop: '0.5rem', width: '100%' }}>
+                                  <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                                    <select
+                                      id={`assign-installment-${fee._id}`}
+                                      value={currentSel.installmentIndex}
+                                      onChange={(e) => {
+                                        const idxVal = e.target.value;
+                                        const selectedInst = idxVal !== '' ? unpaidInstallments[Number(idxVal)] : null;
+                                        setVerifySelections(prev => ({
+                                          ...prev,
+                                          [fee._id]: {
+                                            installmentIndex: idxVal,
+                                            remarks: selectedInst?.remarks || ''
+                                          }
+                                        }));
+                                      }}
+                                      style={{ padding: '0.3rem', borderRadius: '4px', border: '1px solid var(--glass-border)', fontSize: '0.85rem', background: 'white', color: 'var(--text-main)' }}
+                                    >
+                                      <option value="">-- Select Installment --</option>
+                                      {unpaidInstallments.map((inst, uIdx) => (
+                                        <option key={uIdx} value={uIdx}>
+                                          Inst {uIdx + 1} (₹{inst.amount}) - {inst.status}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        const selectedIdxStr = currentSel.installmentIndex;
+                                        const bodyData = {};
+                                        if (selectedIdxStr !== '') {
+                                          bodyData.installmentIndex = Number(selectedIdxStr);
+                                          if (currentSel.remarks && currentSel.remarks.trim() !== '') {
+                                            bodyData.remarks = currentSel.remarks.trim();
+                                          }
+                                        }
+                                        try {
+                                          setLoading(true);
+                                          const res = await fetch(`/admin/student/${fee.studentId}/payment/${fee._id}/approve`, {
+                                            method: 'POST',
+                                            headers: {
+                                              'Authorization': `Bearer ${user.token}`,
+                                              'Content-Type': 'application/json'
+                                            },
+                                            body: JSON.stringify(bodyData)
+                                          });
+                                          if (!res.ok) throw new Error(await res.text());
+                                          alert('Payment verified successfully!');
+                                          setVerifySelections(prev => {
+                                            const next = { ...prev };
+                                            delete next[fee._id];
+                                            return next;
+                                          });
+                                          fetchStudentsData();
+                                        } catch (e) {
+                                          alert('Error: ' + e.message);
+                                        } finally {
+                                          setLoading(false);
+                                        }
+                                      }}
+                                      style={{ padding: '0.3rem 0.8rem', background: '#10b981', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 'bold' }}
+                                    >
+                                      Verify
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        try {
+                                          setLoading(true);
+                                          const res = await fetch(`/admin/student/${fee.studentId}/payment/${fee._id}/reject`, {
+                                            method: 'POST',
+                                            headers: { 'Authorization': `Bearer ${user.token}` }
+                                          });
+                                          if (!res.ok) throw new Error(await res.text());
+                                          alert('Payment rejected successfully!');
+                                          fetchStudentsData();
+                                        } catch (e) {
+                                          alert('Error: ' + e.message);
+                                        } finally {
+                                          setLoading(false);
+                                        }
+                                      }}
+                                      style={{ padding: '0.3rem 0.8rem', background: '#ef4444', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 'bold' }}
+                                    >
+                                      Reject
+                                    </button>
+                                  </div>
+                                  {currentSel.installmentIndex !== '' && (
+                                    <div style={{ width: '100%', maxWidth: '340px', textAlign: 'left', background: '#f8fafc', padding: '0.55rem 0.7rem', borderRadius: '8px', border: '1px solid var(--glass-border)' }}>
+                                      <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 'bold', color: 'var(--text-main)', marginBottom: '4px' }}>
+                                        📝 Installment {Number(currentSel.installmentIndex) + 1} Remark (Syncs to Fee Structure):
+                                      </label>
+                                      <textarea
+                                        rows={2}
+                                        placeholder={`Enter remark for Installment ${Number(currentSel.installmentIndex) + 1}...`}
+                                        value={currentSel.remarks}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setVerifySelections(prev => ({
+                                            ...prev,
+                                            [fee._id]: {
+                                              installmentIndex: currentSel.installmentIndex,
+                                              remarks: val
+                                            }
+                                          }));
+                                        }}
+                                        style={{
+                                          width: '100%',
+                                          padding: '0.45rem 0.6rem',
+                                          borderRadius: '6px',
+                                          border: '1px solid var(--glass-border)',
+                                          background: 'white',
+                                          color: 'var(--text-main)',
+                                          fontSize: '0.84rem',
+                                          resize: 'vertical'
+                                        }}
+                                      />
+                                    </div>
+                                  )}
                                 </div>
                               );
                             })()}
@@ -7966,6 +7751,11 @@ function Dashboard({ user, onLogout }) {
                           {fee.installmentNumber && (
                             <span style={{ background: 'rgba(59, 130, 246, 0.1)', color: '#3b82f6', padding: '2px 6px', borderRadius: '4px', fontSize: '0.8rem', fontWeight: 'bold' }}>
                               Installment {fee.installmentNumber}
+                            </span>
+                          )}
+                          {fee.remarks && (
+                            <span style={{ background: 'rgba(99, 102, 241, 0.08)', color: '#4f46e5', padding: '2px 8px', borderRadius: '4px', fontSize: '0.8rem', fontWeight: '600' }}>
+                              📝 {fee.remarks}
                             </span>
                           )}
                         </div>

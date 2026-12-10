@@ -1073,7 +1073,7 @@ const addStudentPayment = async (req, res) => {
 const approveStudentPayment = async (req, res) => {
   try {
     const { studentId, paymentId } = req.params;
-    const { installmentIndex } = req.body;
+    const { installmentIndex, remarks } = req.body;
     
     const user = await User.findOne({ userId: studentId, role: "student" });
     if (!user) return res.status(404).json({ message: "Student not found" });
@@ -1091,7 +1091,14 @@ const approveStudentPayment = async (req, res) => {
     if (installmentIndex !== undefined && installmentIndex !== null && user.installments[installmentIndex]) {
       user.installments[installmentIndex].status = "Paid";
       user.installments[installmentIndex].paidDate = payment.date || new Date();
+      if (remarks !== undefined && String(remarks).trim() !== "") {
+        const cleanRemark = String(remarks).trim();
+        user.installments[installmentIndex].remarks = cleanRemark;
+        payment.remarks = cleanRemark;
+      }
       payment.installmentNumber = Number(installmentIndex) + 1;
+    } else if (remarks !== undefined && String(remarks).trim() !== "") {
+      payment.remarks = String(remarks).trim();
     }
     
     // Recalculate installments paid status
