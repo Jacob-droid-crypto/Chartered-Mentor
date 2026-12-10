@@ -1617,7 +1617,22 @@ function Dashboard({ user, onLogout }) {
         totalMs += Math.max(0, Date.now() - lastInTime);
       }
 
-      setLiveStudyHours(Math.max(0, totalMs / 3600000));
+      const hrs = Math.max(0, totalMs / 3600000);
+      setLiveStudyHours(hrs);
+
+      // Celebrate once per day when student reaches their configured daily study target
+      const nowObj = getSyncedNow();
+      const todayKey = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'][nowObj.getDay()];
+      const todayStr = getLocalDateString(nowObj);
+      const resolvedConf = resolveGoalForStudentOnDate(user.userId, todayStr);
+      const targetHrs = resolvedConf?.[todayKey] !== undefined ? parseFloat(resolvedConf[todayKey]) : 12;
+      if (targetHrs > 0 && hrs >= targetHrs) {
+        const celebKey = `cm_goal_celebrated_${user.userId}_${todayStr}`;
+        if (!sessionStorage.getItem(celebKey)) {
+          sessionStorage.setItem(celebKey, 'true');
+          showToast(`🎉 Congratulations ${user.name}! You achieved today's ${targetHrs}h study goal!`, 'success', 7000);
+        }
+      }
     };
 
     updateLiveHours();
@@ -2122,6 +2137,128 @@ function Dashboard({ user, onLogout }) {
 
   const calculateStudentStats = () => {
     return calculateStudentStatsForId(user.userId, data?.joiningDate);
+  };
+
+  const calculateStudentRecognition = (stats, currentLiveHours, todayTarget) => {
+    const studentLogs = Array.isArray(data?.attendanceSummary) ? data.attendanceSummary : [];
+    const summaryMap = {};
+    studentLogs.forEach(item => {
+      if (item && item.date) summaryMap[item.date] = item;
+    });
+
+    const today = getSyncedNow();
+    today.setHours(0, 0, 0, 0);
+    const todayStr = formatLocalDate(today);
+    const dayKeys = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+    const joiningDate = data?.joiningDate ? new Date(data.joiningDate) : null;
+    if (joiningDate && !isNaN(joiningDate.getTime())) {
+      joiningDate.setHours(0, 0, 0, 0);
+    }
+
+    const recordedTodayHours = parseFloat(summaryMap[todayStr]?.totalHours || 0);
+    const effectiveTodayHours = Math.max(currentLiveHours || 0, recordedTodayHours);
+    const parsedTodayTarget = parseFloat(todayTarget || 0);
+    const goalMetToday = parsedTodayTarget > 0 && effectiveTodayHours >= parsedTodayTarget;
+    const extraTodayHours = goalMetToday ? Math.max(0, effectiveTodayHours - parsedTodayTarget) : 0;
+
+    let currentStreak = goalMetToday ? 1 : 0;
+    const cursor = new Date(today);
+    cursor.setDate(cursor.getDate() - 1);
+
+    // Count consecutive past target days met (skipping configured holidays without breaking streak)
+    for (let i = 0; i < 120; i++) {
+      if (joiningDate && !isNaN(joiningDate.getTime()) && cursor < joiningDate) break;
+      const dStr = formatLocalDate(cursor);
+      const dayKey = dayKeys[cursor.getDay()];
+      const resolvedConf = resolveGoalForStudentOnDate(user.userId, dStr);
+      const targetHrs = resolvedConf?.[dayKey] !== undefined ? parseFloat(resolvedConf[dayKey]) : (dayKey === 'sunday' ? 0 : 12);
+
+      if (targetHrs > 0) {
+        const hrs = parseFloat(summaryMap[dStr]?.totalHours || 0);
+        if (hrs >= targetHrs) {
+          currentStreak++;
+        } else {
+          break;
+        }
+      }
+      cursor.setDate(cursor.getDate() - 1);
+    }
+
+    // Best streak across recorded history (up to 120 days)
+    let bestStreak = currentStreak;
+    let runningStreak = 0;
+    const scanDate = new Date(today);
+    scanDate.setDate(scanDate.getDate() - 120);
+    if (joiningDate && !isNaN(joiningDate.getTime()) && scanDate < joiningDate) {
+      scanDate.setTime(joiningDate.getTime());
+    }
+    const scanCursor = new Date(scanDate);
+    while (scanCursor <= today) {
+      const dStr = formatLocalDate(scanCursor);
+      const dayKey = dayKeys[scanCursor.getDay()];
+      const resolvedConf = resolveGoalForStudentOnDate(user.userId, dStr);
+      const targetHrs = resolvedConf?.[dayKey] !== undefined ? parseFloat(resolvedConf[dayKey]) : (dayKey === 'sunday' ? 0 : 12);
+      if (targetHrs > 0) {
+        const hrs = dStr === todayStr ? effectiveTodayHours : parseFloat(summaryMap[dStr]?.totalHours || 0);
+        if (hrs >= targetHrs) {
+          runningStreak++;
+          if (runningStreak > bestStreak) bestStreak = runningStreak;
+        } else if (dStr !== todayStr) {
+          runningStreak = 0;
+        }
+      }
+      scanCursor.setDate(scanCursor.getDate() + 1);
+    }
+
+    // Count days target met this month
+    const monthDays = getStudentMonthDays(data?.joiningDate);
+    let monthGoalDaysMet = 0;
+    monthDays.forEach(day => {
+      if (joiningDate && !isNaN(joiningDate.getTime()) && day < joiningDate) return;
+      const dStr = formatLocalDate(day);
+      const dayKey = dayKeys[day.getDay()];
+      const resolvedConf = resolveGoalForStudentOnDate(user.userId, dStr);
+      const targetHrs = resolvedConf?.[dayKey] !== undefined ? parseFloat(resolvedConf[dayKey]) : (dayKey === 'sunday' ? 0 : 12);
+      if (targetHrs > 0) {
+        const hrs = dStr === todayStr ? effectiveTodayHours : parseFloat(summaryMap[dStr]?.totalHours || 0);
+        if (hrs >= targetHrs) monthGoalDaysMet++;
+      }
+    });
+
+    const effectiveWeekHours = (stats?.weekHours || 0) + Math.max(0, effectiveTodayHours - recordedTodayHours);
+    let weekTargetSum = 0;
+    getWeekDays().forEach(day => {
+      if (joiningDate && !isNaN(joiningDate.getTime()) && day < joiningDate) return;
+      const dStr = formatLocalDate(day);
+      const dayKey = dayKeys[day.getDay()];
+      const resolvedConf = resolveGoalForStudentOnDate(user.userId, dStr);
+      const targetHrs = resolvedConf?.[dayKey] !== undefined ? parseFloat(resolvedConf[dayKey]) : (dayKey === 'sunday' ? 0 : 12);
+      if (targetHrs > 0) weekTargetSum += targetHrs;
+    });
+    const weeklyTargetMet = weekTargetSum > 0 && effectiveWeekHours >= weekTargetSum;
+    const perfectMonth = (stats?.monthHours || 0) > 0 && (stats?.lowHoursMonth?.length || 0) === 0 && (stats?.monthAbsentCount || 0) === 0;
+
+    const badges = [
+      { id: 'daily_goal', icon: '🎯', title: 'Daily Goal Crusher', desc: 'Hit today\'s target', unlocked: goalMetToday },
+      { id: 'streak_3', icon: '🔥', title: '3-Day Streak', desc: '3 days in a row', unlocked: bestStreak >= 3 },
+      { id: 'streak_7', icon: '⚡', title: '7-Day Warrior', desc: '7 days in a row', unlocked: bestStreak >= 7 },
+      { id: 'streak_14', icon: '👑', title: '14-Day Champion', desc: '14 days in a row', unlocked: bestStreak >= 14 },
+      { id: 'weekly_star', icon: '📚', title: 'Weekly Star', desc: 'Met weekly hours goal', unlocked: weeklyTargetMet },
+      { id: 'consistency', icon: '⭐', title: 'Perfect Month', desc: 'Zero shortfalls this month', unlocked: perfectMonth }
+    ];
+
+    return {
+      effectiveTodayHours,
+      goalMetToday,
+      extraTodayHours,
+      currentStreak,
+      bestStreak,
+      monthGoalDaysMet,
+      weeklyTargetMet,
+      badges,
+      unlockedCount: badges.filter(b => b.unlocked).length
+    };
   };
 
   // Attendance Aggregation Logic
@@ -3446,9 +3583,69 @@ function Dashboard({ user, onLogout }) {
                 return true;
               });
               const recentAdditions = recentAdjustments.filter(a => (a.type === 'ADD' || (!a.type && a.addedMinutes > 0)));
+              const recognition = calculateStudentRecognition(stats, liveStudyHours, todayTarget);
 
               return (
                 <>
+                  {/* DAILY GOAL ACHIEVED APPRECIATION BANNER */}
+                  {recognition.goalMetToday && (
+                    <div className="card" style={{
+                      marginBottom: '1.5rem',
+                      background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.14) 0%, rgba(245, 158, 11, 0.10) 100%)',
+                      border: '2px solid #10b981',
+                      borderRadius: '16px',
+                      padding: '1.25rem 1.5rem',
+                      boxShadow: '0 10px 28px rgba(16, 185, 129, 0.18)'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
+                          <div style={{
+                            background: 'linear-gradient(135deg, #10b981, #059669)',
+                            color: 'white',
+                            borderRadius: '50%',
+                            width: '44px',
+                            height: '44px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: '1.45rem',
+                            flexShrink: 0,
+                            boxShadow: '0 4px 12px rgba(16, 185, 129, 0.35)'
+                          }}>
+                            🏆
+                          </div>
+                          <div>
+                            <h3 style={{ color: '#059669', fontSize: '1.25rem', margin: 0, fontWeight: '800' }}>
+                              Target Achieved! Great Discipline Today, {user.name.split(' ')[0]}! 🎉
+                            </h3>
+                            <p style={{ color: 'var(--text-main)', fontSize: '0.95rem', marginTop: '0.3rem', marginBottom: 0, fontWeight: '500' }}>
+                              You completed <strong>{formatLiveStudyTime(recognition.effectiveTodayHours)}</strong> of your <strong>{todayTarget}h</strong> daily study limit.
+                              {recognition.extraTodayHours >= (1 / 60) && (
+                                <span style={{ color: '#d97706', fontWeight: '700', marginLeft: '0.4rem' }}>
+                                  (+{formatStudyTime(recognition.extraTodayHours)} bonus effort! ⭐)
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                        {recognition.currentStreak > 0 && (
+                          <div style={{
+                            background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                            color: 'white',
+                            padding: '0.5rem 1rem',
+                            borderRadius: '999px',
+                            fontWeight: '800',
+                            fontSize: '0.9rem',
+                            boxShadow: '0 4px 12px rgba(245, 158, 11, 0.3)',
+                            whiteSpace: 'nowrap'
+                          }}>
+                            🔥 {recognition.currentStreak}-Day Streak!
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   {/* ATTENDANCE BONUS ADDED NOTIFICATION */}
                   {recentAdditions.length > 0 && (
                     <div className="card" style={{
@@ -3868,6 +4065,19 @@ function Dashboard({ user, onLogout }) {
                               <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: '600' }}>
                                 Target: {todayTarget > 0 ? `${todayTarget}h` : 'Holiday'}
                               </span>
+                              {recognition.goalMetToday && (
+                                <span style={{
+                                  fontSize: '0.72rem',
+                                  fontWeight: '800',
+                                  color: '#059669',
+                                  background: 'rgba(16, 185, 129, 0.14)',
+                                  padding: '2px 8px',
+                                  borderRadius: '999px',
+                                  border: '1px solid rgba(16, 185, 129, 0.3)'
+                                }}>
+                                  🏆 Goal Met!
+                                </span>
+                              )}
                             </div>
                           </div>
 
@@ -3945,6 +4155,98 @@ function Dashboard({ user, onLogout }) {
                       <div className="card-icon" style={{ background: 'rgba(236, 72, 153, 0.1)', color: 'var(--secondary-color)' }}>📉</div>
                       <h3>Shortfall Days (This Month)</h3>
                       <div className="value">{stats.lowHoursMonth.length} {stats.lowHoursMonth.length === 1 ? 'day' : 'days'}</div>
+                    </div>
+                    <div
+                      className="card"
+                      style={{
+                        background: recognition.currentStreak > 0
+                          ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.08), rgba(255, 255, 255, 0.95))'
+                          : undefined,
+                        border: recognition.currentStreak > 0 ? '1.5px solid rgba(245, 158, 11, 0.35)' : undefined
+                      }}
+                    >
+                      <div className="card-icon" style={{ background: 'rgba(245, 158, 11, 0.14)', color: '#d97706' }}>🔥</div>
+                      <h3>Study Goal Streak</h3>
+                      <div className="value" style={{ color: recognition.currentStreak > 0 ? '#d97706' : 'var(--text-main)' }}>
+                        {recognition.currentStreak} {recognition.currentStreak === 1 ? 'Day' : 'Days'}
+                      </div>
+                      <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.3rem', fontWeight: 500 }}>
+                        {recognition.goalMetToday
+                          ? `Target achieved today • Best: ${recognition.bestStreak}d`
+                          : recognition.currentStreak > 0 && todayTarget > 0
+                            ? `Hit ${todayTarget}h today to reach ${recognition.currentStreak + 1}d`
+                            : todayTarget > 0
+                              ? `Hit ${todayTarget}h today to start a streak`
+                              : `Holiday today • Best streak: ${recognition.bestStreak}d`}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* STUDY MILESTONES & APPRECIATION BADGES */}
+                  <div className="card" style={{ marginBottom: '2rem', padding: '1.5rem 2rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.75rem' }}>
+                      <div>
+                        <h3 style={{ margin: 0, color: 'var(--text-main)', fontSize: '1.15rem', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          🏅 Study Milestones & Badges
+                        </h3>
+                        <p style={{ margin: '4px 0 0 0', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                          {recognition.monthGoalDaysMet} target {recognition.monthGoalDaysMet === 1 ? 'day' : 'days'} completed this month • Best streak: {recognition.bestStreak} {recognition.bestStreak === 1 ? 'day' : 'days'}
+                        </p>
+                      </div>
+                      <span style={{
+                        fontSize: '0.82rem',
+                        background: recognition.unlockedCount > 0 ? 'rgba(16, 185, 129, 0.12)' : 'rgba(100, 116, 139, 0.1)',
+                        color: recognition.unlockedCount > 0 ? '#059669' : 'var(--text-muted)',
+                        padding: '4px 12px',
+                        borderRadius: '999px',
+                        fontWeight: 'bold'
+                      }}>
+                        {recognition.unlockedCount} / {recognition.badges.length} Unlocked
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))', gap: '0.85rem' }}>
+                      {recognition.badges.map((badge) => (
+                        <div
+                          key={badge.id}
+                          style={{
+                            padding: '0.9rem 1rem',
+                            borderRadius: '12px',
+                            border: badge.unlocked ? '1.5px solid rgba(16, 185, 129, 0.4)' : '1px dashed var(--glass-border)',
+                            background: badge.unlocked
+                              ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(99, 102, 241, 0.05))'
+                              : 'rgba(148, 163, 184, 0.05)',
+                            opacity: badge.unlocked ? 1 : 0.62,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.75rem',
+                            transition: 'transform 0.2s ease'
+                          }}
+                        >
+                          <div style={{
+                            width: '38px',
+                            height: '38px',
+                            borderRadius: '10px',
+                            background: badge.unlocked ? 'white' : 'rgba(148, 163, 184, 0.15)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: '1.3rem',
+                            flexShrink: 0,
+                            boxShadow: badge.unlocked ? '0 3px 10px rgba(16, 185, 129, 0.15)' : 'none'
+                          }}>
+                            {badge.icon}
+                          </div>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: '700', fontSize: '0.88rem', color: 'var(--text-main)' }}>
+                              {badge.title}
+                            </div>
+                            <div style={{ fontSize: '0.75rem', color: badge.unlocked ? '#059669' : 'var(--text-muted)', fontWeight: badge.unlocked ? '700' : '500', marginTop: '2px' }}>
+                              {badge.unlocked ? '✓ Unlocked' : badge.desc}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </>
