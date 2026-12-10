@@ -737,6 +737,8 @@ function Dashboard({ user, onLogout }) {
   const [paymentFilter, setPaymentFilter] = useState('all');
   const [seatSearch, setSeatSearch] = useState('');
   const [showFineAlertModal, setShowFineAlertModal] = useState(false);
+  const [previewGoalAppreciation, setPreviewGoalAppreciation] = useState(false);
+  const [showAppreciationPreviewModal, setShowAppreciationPreviewModal] = useState(false);
 
   const quotesList = [
     "Focus on your goal. Don't look in any direction but ahead.",
@@ -3583,7 +3585,24 @@ function Dashboard({ user, onLogout }) {
                 return true;
               });
               const recentAdditions = recentAdjustments.filter(a => (a.type === 'ADD' || (!a.type && a.addedMinutes > 0)));
-              const recognition = calculateStudentRecognition(stats, liveStudyHours, todayTarget);
+              const previewEffectiveTarget = todayTarget > 0 ? todayTarget : 12;
+              const displayTodayHours = previewGoalAppreciation
+                ? Math.max(liveStudyHours, previewEffectiveTarget + 1.42)
+                : liveStudyHours;
+              const baseRecognition = calculateStudentRecognition(stats, displayTodayHours, previewGoalAppreciation ? previewEffectiveTarget : todayTarget);
+              const recognition = previewGoalAppreciation
+                ? {
+                    ...baseRecognition,
+                    effectiveTodayHours: displayTodayHours,
+                    goalMetToday: true,
+                    extraTodayHours: Math.max(1.42, displayTodayHours - previewEffectiveTarget),
+                    currentStreak: Math.max(7, baseRecognition.currentStreak),
+                    bestStreak: Math.max(14, baseRecognition.bestStreak),
+                    monthGoalDaysMet: Math.max(10, baseRecognition.monthGoalDaysMet),
+                    badges: baseRecognition.badges.map((b, idx) => ({ ...b, unlocked: idx < 5 ? true : b.unlocked })),
+                    unlockedCount: Math.max(5, baseRecognition.unlockedCount)
+                  }
+                : baseRecognition;
 
               return (
                 <>
@@ -3619,7 +3638,7 @@ function Dashboard({ user, onLogout }) {
                               Target Achieved! Great Discipline Today, {user.name.split(' ')[0]}! 🎉
                             </h3>
                             <p style={{ color: 'var(--text-main)', fontSize: '0.95rem', marginTop: '0.3rem', marginBottom: 0, fontWeight: '500' }}>
-                              You completed <strong>{formatLiveStudyTime(recognition.effectiveTodayHours)}</strong> of your <strong>{todayTarget}h</strong> daily study limit.
+                              You completed <strong>{formatLiveStudyTime(recognition.effectiveTodayHours)}</strong> of your <strong>{previewGoalAppreciation ? previewEffectiveTarget : todayTarget}h</strong> daily study limit.
                               {recognition.extraTodayHours >= (1 / 60) && (
                                 <span style={{ color: '#d97706', fontWeight: '700', marginLeft: '0.4rem' }}>
                                   (+{formatStudyTime(recognition.extraTodayHours)} bonus effort! ⭐)
@@ -3989,7 +4008,8 @@ function Dashboard({ user, onLogout }) {
 
                   <div className="dashboard-cards" style={{ marginBottom: '2rem' }}>
                     {(() => {
-                      const progressPercent = todayTarget > 0 ? Math.min(100, (liveStudyHours / todayTarget) * 100) : 0;
+                      const activeTarget = previewGoalAppreciation ? previewEffectiveTarget : todayTarget;
+                      const progressPercent = activeTarget > 0 ? Math.min(100, (displayTodayHours / activeTarget) * 100) : 0;
                       return (
                         <div className={`card ${isCurrentlyCheckedIn ? 'card-live' : ''}`} style={{
                           display: 'flex',
@@ -3998,10 +4018,10 @@ function Dashboard({ user, onLogout }) {
                           justifyContent: 'space-between',
                           gap: '1.5rem',
                           padding: '1.75rem',
-                          background: isCurrentlyCheckedIn
-                            ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.05), rgba(255, 255, 255, 0.9))'
+                          background: isCurrentlyCheckedIn || recognition.goalMetToday
+                            ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.06), rgba(255, 255, 255, 0.94))'
                             : 'white',
-                          border: isCurrentlyCheckedIn ? '1.5px solid #10b981' : '1px solid var(--glass-border)',
+                          border: (isCurrentlyCheckedIn || recognition.goalMetToday) ? '1.5px solid #10b981' : '1px solid var(--glass-border)',
                           boxShadow: isCurrentlyCheckedIn ? '0 12px 30px rgba(16, 185, 129, 0.12)' : '0 8px 24px var(--shadow-color)',
                           transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)'
                         }}>
@@ -4017,7 +4037,7 @@ function Dashboard({ user, onLogout }) {
                               fontWeight: '800',
                               fontFamily: 'monospace, var(--font-mono)',
                               letterSpacing: '-1px',
-                              background: isCurrentlyCheckedIn
+                              background: (isCurrentlyCheckedIn || recognition.goalMetToday)
                                 ? 'linear-gradient(to right, #10b981, #047857)'
                                 : 'linear-gradient(to right, var(--text-main), #475569)',
                               WebkitBackgroundClip: 'text',
@@ -4025,7 +4045,7 @@ function Dashboard({ user, onLogout }) {
                               textShadow: isCurrentlyCheckedIn ? '0 2px 10px rgba(16, 185, 129, 0.15)' : 'none',
                               marginTop: '0.2rem'
                             }}>
-                              {formatLiveStudyTime(liveStudyHours)}
+                              {formatLiveStudyTime(displayTodayHours)}
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.2rem' }}>
                               {isCurrentlyCheckedIn ? (
@@ -4193,16 +4213,40 @@ function Dashboard({ user, onLogout }) {
                           {recognition.monthGoalDaysMet} target {recognition.monthGoalDaysMet === 1 ? 'day' : 'days'} completed this month • Best streak: {recognition.bestStreak} {recognition.bestStreak === 1 ? 'day' : 'days'}
                         </p>
                       </div>
-                      <span style={{
-                        fontSize: '0.82rem',
-                        background: recognition.unlockedCount > 0 ? 'rgba(16, 185, 129, 0.12)' : 'rgba(100, 116, 139, 0.1)',
-                        color: recognition.unlockedCount > 0 ? '#059669' : 'var(--text-muted)',
-                        padding: '4px 12px',
-                        borderRadius: '999px',
-                        fontWeight: 'bold'
-                      }}>
-                        {recognition.unlockedCount} / {recognition.badges.length} Unlocked
-                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextVal = !previewGoalAppreciation;
+                            setPreviewGoalAppreciation(nextVal);
+                            if (nextVal) {
+                              showToast(`🎉 Congratulations ${user.name}! You achieved today's ${previewEffectiveTarget}h study goal!`, 'success', 6000);
+                            }
+                          }}
+                          style={{
+                            fontSize: '0.78rem',
+                            padding: '4px 10px',
+                            borderRadius: '999px',
+                            border: '1px solid rgba(99, 102, 241, 0.3)',
+                            background: previewGoalAppreciation ? '#ef4444' : 'rgba(99, 102, 241, 0.08)',
+                            color: previewGoalAppreciation ? 'white' : 'var(--primary-color)',
+                            fontWeight: '700',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {previewGoalAppreciation ? '✕ Exit Goal Preview' : '✨ Preview >Target Appreciation'}
+                        </button>
+                        <span style={{
+                          fontSize: '0.82rem',
+                          background: recognition.unlockedCount > 0 ? 'rgba(16, 185, 129, 0.12)' : 'rgba(100, 116, 139, 0.1)',
+                          color: recognition.unlockedCount > 0 ? '#059669' : 'var(--text-muted)',
+                          padding: '4px 12px',
+                          borderRadius: '999px',
+                          fontWeight: 'bold'
+                        }}>
+                          {recognition.unlockedCount} / {recognition.badges.length} Unlocked
+                        </span>
+                      </div>
                     </div>
 
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))', gap: '0.85rem' }}>
@@ -7382,7 +7426,29 @@ function Dashboard({ user, onLogout }) {
         ) : activeTab === 'goal_settings' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem', maxWidth: '600px' }}>
             <div className="card" style={{ padding: '2rem' }}>
-              <h3 style={{ marginBottom: '1.5rem', color: 'var(--text-main)' }}>⚙️ Configure Daily Study Target Hours</h3>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1rem' }}>
+                <h3 style={{ margin: 0, color: 'var(--text-main)' }}>⚙️ Configure Daily Study Target Hours</h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAppreciationPreviewModal(true);
+                    showToast('🎉 Student Goal Achievement Preview opened!', 'success', 4000);
+                  }}
+                  style={{
+                    padding: '0.5rem 0.95rem',
+                    background: 'linear-gradient(135deg, #10b981, #059669)',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: '8px',
+                    fontWeight: 'bold',
+                    fontSize: '0.82rem',
+                    cursor: 'pointer',
+                    boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)'
+                  }}
+                >
+                  🏆 Preview Student Appreciation
+                </button>
+              </div>
               <p style={{ color: 'var(--text-muted)', marginBottom: '2rem', fontSize: '0.9rem' }}>
                 Set the target study hours for students for each day of the week. Setting target hours to 0 will mark that day as a holiday and exclude it from student shortfall calculations.
               </p>
@@ -10391,6 +10457,168 @@ function Dashboard({ user, onLogout }) {
         );
       })()}
       
+      {/* ADMIN PREVIEW: STUDENT APPRECIATION VIEW MODAL */}
+      {showAppreciationPreviewModal && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 9999,
+            padding: '1rem'
+          }}
+          onClick={() => setShowAppreciationPreviewModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#f8fafc',
+              borderRadius: '20px',
+              maxWidth: '820px',
+              width: '100%',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              padding: '1.75rem',
+              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.3)'
+            }}
+          >
+            {(() => {
+              const targetStud = selectedGoalStudent && Array.isArray(students)
+                ? students.find(s => s.userId === selectedGoalStudent)
+                : null;
+              const previewName = targetStud ? targetStud.name : 'Rethanya V (Sample Student)';
+              const firstName = previewName.split(' ')[0];
+              const demoTarget = 12;
+              const demoStudied = 13.42; // 13h 25m
+              const demoBadges = [
+                { icon: '🎯', title: 'Daily Goal Crusher', status: '✓ Unlocked', unlocked: true },
+                { icon: '🔥', title: '3-Day Streak', status: '✓ Unlocked', unlocked: true },
+                { icon: '⚡', title: '7-Day Warrior', status: '✓ Unlocked', unlocked: true },
+                { icon: '👑', title: '14-Day Champion', status: '14 days in a row', unlocked: false },
+                { icon: '📚', title: 'Weekly Star', status: '✓ Unlocked', unlocked: true },
+                { icon: '⭐', title: 'Perfect Month', status: '✓ Unlocked', unlocked: true }
+              ];
+
+              return (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', gap: '1rem' }}>
+                    <div>
+                      <h3 style={{ margin: 0, color: '#0f172a', fontSize: '1.25rem', fontWeight: 800 }}>
+                        🏆 Student Dashboard Appreciation Preview
+                      </h3>
+                      <p style={{ margin: '4px 0 0 0', fontSize: '0.85rem', color: '#64748b' }}>
+                        Simulated view when <strong>{previewName}</strong> studies 13h 25m vs a 12h target.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowAppreciationPreviewModal(false)}
+                      style={{ padding: '0.45rem 0.9rem', background: '#ef4444', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}
+                    >
+                      Close ✕
+                    </button>
+                  </div>
+
+                  {/* Banner */}
+                  <div className="card" style={{
+                    marginBottom: '1.25rem',
+                    background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.14) 0%, rgba(245, 158, 11, 0.10) 100%)',
+                    border: '2px solid #10b981',
+                    borderRadius: '16px',
+                    padding: '1.25rem 1.5rem'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
+                        <div style={{ background: 'linear-gradient(135deg, #10b981, #059669)', color: 'white', borderRadius: '50%', width: '44px', height: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.45rem', flexShrink: 0 }}>
+                          🏆
+                        </div>
+                        <div>
+                          <h3 style={{ color: '#059669', fontSize: '1.15rem', margin: 0, fontWeight: '800' }}>
+                            Target Achieved! Great Discipline Today, {firstName}! 🎉
+                          </h3>
+                          <p style={{ color: '#0f172a', fontSize: '0.92rem', marginTop: '0.3rem', marginBottom: 0, fontWeight: '500' }}>
+                            You completed <strong>{formatLiveStudyTime(demoStudied)}</strong> of your <strong>{demoTarget}h</strong> daily study limit.
+                            <span style={{ color: '#d97706', fontWeight: '700', marginLeft: '0.4rem' }}>
+                              (+1h 25m bonus effort! ⭐)
+                            </span>
+                          </p>
+                        </div>
+                      </div>
+                      <div style={{ background: 'linear-gradient(135deg, #f59e0b, #d97706)', color: 'white', padding: '0.45rem 0.95rem', borderRadius: '999px', fontWeight: '800', fontSize: '0.88rem' }}>
+                        🔥 7-Day Streak!
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Timer & Streak Cards */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1rem', marginBottom: '1.25rem' }}>
+                    <div className="card" style={{ padding: '1.25rem', border: '1.5px solid #10b981', background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.06), white)' }}>
+                      <div style={{ fontSize: '0.85rem', fontWeight: 'bold', color: '#64748b' }}>⏱️ TODAY'S STUDY HOURS</div>
+                      <div style={{ fontSize: '2.1rem', fontWeight: '800', color: '#059669', fontFamily: 'monospace', margin: '0.35rem 0' }}>
+                        {formatLiveStudyTime(demoStudied)}
+                      </div>
+                      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 600 }}>Target: {demoTarget}h</span>
+                        <span style={{ fontSize: '0.72rem', fontWeight: '800', color: '#059669', background: 'rgba(16, 185, 129, 0.14)', padding: '2px 8px', borderRadius: '999px', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
+                          🏆 Goal Met! (100%)
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="card" style={{ padding: '1.25rem', border: '1.5px solid rgba(245, 158, 11, 0.35)', background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.08), white)' }}>
+                      <div style={{ fontSize: '0.85rem', fontWeight: 'bold', color: '#64748b' }}>🔥 Study Goal Streak</div>
+                      <div style={{ fontSize: '2.1rem', fontWeight: '800', color: '#d97706', margin: '0.35rem 0' }}>
+                        7 Days
+                      </div>
+                      <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 500 }}>
+                        Target achieved today • Best: 9d
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Badges */}
+                  <div className="card" style={{ padding: '1.25rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
+                      <strong style={{ color: '#0f172a', fontSize: '1.05rem' }}>🏅 Study Milestones & Badges</strong>
+                      <span style={{ fontSize: '0.8rem', background: 'rgba(16, 185, 129, 0.12)', color: '#059669', padding: '3px 10px', borderRadius: '999px', fontWeight: 'bold' }}>
+                        5 / 6 Unlocked
+                      </span>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))', gap: '0.75rem' }}>
+                      {demoBadges.map((b) => (
+                        <div key={b.title} style={{
+                          padding: '0.8rem',
+                          borderRadius: '10px',
+                          border: b.unlocked ? '1.5px solid rgba(16, 185, 129, 0.4)' : '1px dashed #cbd5e1',
+                          background: b.unlocked ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(99, 102, 241, 0.05))' : 'rgba(148, 163, 184, 0.05)',
+                          opacity: b.unlocked ? 1 : 0.6,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.65rem'
+                        }}>
+                          <span style={{ fontSize: '1.3rem' }}>{b.icon}</span>
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#0f172a' }}>{b.title}</div>
+                            <div style={{ fontSize: '0.74rem', color: b.unlocked ? '#059669' : '#64748b', fontWeight: b.unlocked ? 700 : 500 }}>{b.status}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
       {/* ANSWER PAPER PREVIEW MODAL */}
       {viewingAnswerPaper && (
         <div
