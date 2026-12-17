@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import Login from './Login';
 import Dashboard from './Dashboard';
+import AnimatedBackground from './components/AnimatedBackground';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import './App.css';
 
@@ -80,6 +81,7 @@ function App() {
 
   return (
     <GoogleOAuthProvider clientId="229928991678-vi5f91bp2o0b0vm2cboef14659a7gm6a.apps.googleusercontent.com">
+      <AnimatedBackground />
       {!user ? (
         <Login onLoginSuccess={handleLoginSuccess} />
       ) : (

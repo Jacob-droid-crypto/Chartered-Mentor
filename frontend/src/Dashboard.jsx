@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import FinesTab from './components/FinesTab';
 import StudentFinesView from './components/StudentFinesView';
 import SettingsTab from './components/SettingsTab';
+import { MOTIVATIONAL_QUOTES } from './data/motivationalQuotes';
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, BarElement, Title, Tooltip, Legend, ArcElement } from 'chart.js';
 import { Bar, Doughnut } from 'react-chartjs-2';
 import { Html5QrcodeScanner } from 'html5-qrcode';
@@ -726,7 +727,13 @@ function Dashboard({ user, onLogout }) {
   const [liveStudyHours, setLiveStudyHours] = useState(0);
   const [studyTrackerPeriod, setStudyTrackerPeriod] = useState('week');
   const [todayAttendanceFilter, setTodayAttendanceFilter] = useState('all'); // all, present, absent
-  const [motivationalQuote, setMotivationalQuote] = useState('');
+  const [quoteIndex, setQuoteIndex] = useState(() => {
+    const saved = Number.parseInt(localStorage.getItem('cmQuoteIndex') || '', 10);
+    return Number.isInteger(saved) && saved >= 0
+      ? (saved + 1) % MOTIVATIONAL_QUOTES.length
+      : 0;
+  });
+  const motivationalQuote = MOTIVATIONAL_QUOTES[quoteIndex % MOTIVATIONAL_QUOTES.length];
   const [goalConfig, setGoalConfig] = useState({ monday: 12, tuesday: 12, wednesday: 12, thursday: 12, friday: 12, saturday: 12, sunday: 0, autoLogoutTime: '22:00', autoLogoutEnabled: true });
   const [goalConfigs, setGoalConfigs] = useState([]);
   const [selectedGoalStudent, setSelectedGoalStudent] = useState('');
@@ -740,27 +747,15 @@ function Dashboard({ user, onLogout }) {
   const [previewGoalAppreciation, setPreviewGoalAppreciation] = useState(false);
   const [showAppreciationPreviewModal, setShowAppreciationPreviewModal] = useState(false);
 
-  const quotesList = [
-    "Focus on your goal. Don't look in any direction but ahead.",
-    "Success is the sum of small efforts, repeated day in and day out.",
-    "Believe you can and you're halfway there.",
-    "The secret of getting ahead is getting started.",
-    "It always seems impossible until it's done.",
-    "Don't wish it were easier. Wish you were better.",
-    "The only limit to our realization of tomorrow is our doubts of today.",
-    "There are no shortcuts to any place worth going.",
-    "Work hard in silence, let your success be your noise.",
-    "Attitude determines how well you do it.",
-    "Your future is created by what you do today, not tomorrow.",
-    "Today a reader, tomorrow a leader.",
-    "The expert in anything was once a beginner.",
-    "Procrastination makes easy things hard and hard things harder.",
-    "You don't have to be great to start, but you have to start to be great."
-  ];
+  useEffect(() => {
+    localStorage.setItem('cmQuoteIndex', String(quoteIndex));
+  }, [quoteIndex]);
 
   useEffect(() => {
-    const randomIndex = Math.floor(Math.random() * quotesList.length);
-    setMotivationalQuote(quotesList[randomIndex]);
+    const timer = window.setInterval(() => {
+      setQuoteIndex((prev) => (prev + 1) % MOTIVATIONAL_QUOTES.length);
+    }, 15000);
+    return () => window.clearInterval(timer);
   }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
